@@ -3,6 +3,7 @@ package anamericano
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -41,15 +42,15 @@ type ClientOptions struct {
 
 // Logger 로깅을 위한 인터페이스
 type Logger interface {
-	Info(msg string, args ...interface{})
-	Error(msg string, args ...interface{})
-	Debug(msg string, args ...interface{})
+	Info(msg string, args ...any)
+	Error(msg string, args ...any)
+	Debug(msg string, args ...any)
 }
 
 // Authenticator 다양한 인증 방법을 위한 인터페이스
 type Authenticator interface {
 	// Authenticate fasthttp 요청에 인증 헤더를 추가합니다
-	AuthenticateFastHTTP(req *fasthttp.Request) error
+	AuthenticateFastHTTP(ctx context.Context, req *fasthttp.Request) error
 }
 
 // BearerTokenAuth Bearer 토큰 인증 (API 토큰용 - 레거시)
@@ -58,7 +59,7 @@ type BearerTokenAuth struct {
 }
 
 // AuthenticateFastHTTP 요청에 Bearer 토큰을 추가합니다
-func (b *BearerTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
+func (b *BearerTokenAuth) AuthenticateFastHTTP(ctx context.Context, req *fasthttp.Request) error {
 	if b.Token == "" {
 		return fmt.Errorf("bearer token is empty")
 	}
@@ -72,7 +73,7 @@ type OAuthTokenAuth struct {
 }
 
 // AuthenticateFastHTTP 요청에 OAuth 사용자 토큰을 추가합니다
-func (o *OAuthTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
+func (o *OAuthTokenAuth) AuthenticateFastHTTP(ctx context.Context, req *fasthttp.Request) error {
 	if o.AccessToken == "" {
 		return fmt.Errorf("oauth access token is empty")
 	}
@@ -88,15 +89,10 @@ type TokenProvider interface {
 // DynamicTokenAuth 동적 토큰 제공자를 사용한 인증
 type DynamicTokenAuth struct {
 	Provider TokenProvider
-	ctx      context.Context
 }
 
 // AuthenticateFastHTTP 요청 시점에 토큰을 가져와서 인증합니다
-func (d *DynamicTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
-	ctx := d.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
+func (d *DynamicTokenAuth) AuthenticateFastHTTP(ctx context.Context, req *fasthttp.Request) error {
 	token, err := d.Provider.GetToken(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get token: %w", err)
@@ -109,9 +105,7 @@ func (d *DynamicTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
 }
 
 // ContextTokenAuth 컨텍스트에서 토큰을 가져오는 인증
-type ContextTokenAuth struct {
-	ctx context.Context
-}
+type ContextTokenAuth struct{}
 
 type contextKey string
 
@@ -123,8 +117,7 @@ func WithToken(ctx context.Context, token string) context.Context {
 }
 
 // AuthenticateFastHTTP 컨텍스트에서 토큰을 가져와 인증합니다
-func (c *ContextTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
-	ctx := c.ctx
+func (c *ContextTokenAuth) AuthenticateFastHTTP(ctx context.Context, req *fasthttp.Request) error {
 	if ctx == nil {
 		return fmt.Errorf("no context set")
 	}
@@ -133,6 +126,24 @@ func (c *ContextTokenAuth) AuthenticateFastHTTP(req *fasthttp.Request) error {
 		return fmt.Errorf("no token found in context")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	return nil
+}
+
+// MasterCodeTokenAuth AnA Master Code 인증
+type MasterCodeTokenAuth struct {
+	Code string
+}
+
+// AuthenticateFastHTTP 요청에 AnA Master Code 인증 헤더를 추가합니다
+func (m *MasterCodeTokenAuth) AuthenticateFastHTTP(
+	ctx context.Context,
+	req *fasthttp.Request,
+) error {
+	if m.Code == "" {
+		return fmt.Errorf("master code is empty")
+	}
+
+	req.Header.Set("Authorization", "AnAMasterCode "+m.Code)
 	return nil
 }
 
@@ -230,17 +241,9 @@ func NewClient(auth Authenticator, opts *ClientOptions) *Client {
 }
 
 // doRequest 재시도 로직을 사용하여 HTTP 요청을 실행합니다
-func (c *Client) doRequest(ctx context.Context, method, path string, body interface{}, result interface{}) error {
+func (c *Client) doRequest(ctx context.Context, method, path string, body any, result any) error {
 	url := baseURL + path
 	var lastErr error
-
-	// 컨텍스트를 authenticator에 전달 (ContextTokenAuth용)
-	if ctxAuth, ok := c.auth.(*ContextTokenAuth); ok {
-		ctxAuth.ctx = ctx
-	}
-	if dynAuth, ok := c.auth.(*DynamicTokenAuth); ok {
-		dynAuth.ctx = ctx
-	}
 
 	// 요청 본문을 한 번만 마샬링하여 재시도 시 재사용 (메모리 할당 최적화)
 	var jsonData []byte
@@ -291,7 +294,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 
 			// 인증 헤더 추가
 			if c.auth != nil {
-				if err := c.auth.AuthenticateFastHTTP(req); err != nil {
+				if err := c.auth.AuthenticateFastHTTP(ctx, req); err != nil {
 					return fmt.Errorf("authentication failed: %w", err)
 				}
 			}
@@ -344,19 +347,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		}
 
 		// APIError인 경우 재시도 여부 판단
-		if apiErr, ok := err.(*APIError); ok {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) {
 			// 4xx (429 제외)는 즉시 반환
 			if apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != 429 {
 				return apiErr
 			}
 			// 5xx와 429는 재시도
 			lastErr = apiErr
-		} else {
-			// 네트워크 오류 등은 재시도
-			lastErr = err
-			if c.options.Logger != nil {
-				c.options.Logger.Error("request error", "error", err, "attempt", attempt)
-			}
 		}
 	}
 
