@@ -221,7 +221,7 @@ err := client.DeletePermission(ctx, &anamericano.PermissionDeleteRequest{
 
 ```go
 perms, err := client.ReadPermissions(ctx, &anamericano.PermissionReadRequest{
-	ObjectNameSpace: "document",
+	ObjectNamespace: "document",
 	ObjectID:        "eungyolee-teukcom",
 })
 for _, p := range perms {
@@ -235,7 +235,7 @@ for _, p := range perms {
 
 ```go
 subjects, err := client.ExpandPermissions(ctx, &anamericano.PermissionExpendRequest{
-	ObjectNameSpace: "document",
+	ObjectNamespace: "document",
 	ObjectID:        "eungyolee-teukcom",
 	Relation:        "viewer",
 })
@@ -252,7 +252,7 @@ for _, subject := range subjects {
 
 ```go
 docs, err := client.ListObjects(ctx, &anamericano.ListObjectsRequest{
-	ObjectNameSpace: "document",
+	ObjectNamespace: "document",
 	Relation:        "viewer",
 	SubjectType:     "user",
 	SubjectID:       "eungyolee",

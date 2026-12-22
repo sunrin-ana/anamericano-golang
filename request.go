@@ -14,15 +14,15 @@ package anamericano
 //	}
 type PermissionCheckRequest struct {
 	// SubjectType 주체의 타입 (예: "user", "group")
-	SubjectType string `json:"subjectType"`
+	SubjectType string `json:"subject_type"`
 	// SubjectID 주체의 고유 아이디
-	SubjectID string `json:"subjectId"`
+	SubjectID string `json:"subject_id"`
 	// Relation 확인할 권한 관계 (예: "viewer", "editor", "owner")
 	Relation string `json:"relation"`
 	// ObjectNamespace 객체의 네임스페이스 (예: "document", "folder")
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object_namespace"`
 	// ObjectID 객체의 고유 아이디
-	ObjectID string `json:"objectId"`
+	ObjectID string `json:"object_id"`
 }
 
 // Validate 요청에 필요한 모든 필드가 있는지 확인합니다
@@ -70,17 +70,17 @@ func (r *PermissionCheckRequest) Validate() error {
 //	}
 type PermissionWriteRequest struct {
 	// ObjectNamespace 객체의 네임스페이스
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object_namespace"`
 	// ObjectID 객체의 고유 아이디
-	ObjectID string `json:"objectId"`
+	ObjectID string `json:"object_id"`
 	// Relation 권한 관계 (예: "viewer", "editor")
 	Relation string `json:"relation"`
 	// SubjectType 주체의 타입
-	SubjectType string `json:"subjectType"`
+	SubjectType string `json:"subject_type"`
 	// SubjectID 주체의 고유 아이디
-	SubjectID string `json:"subjectId"`
+	SubjectID string `json:"subject_id"`
 	// SubjectRelation 그룹에서 사용되는 선택적 필드?
-	SubjectRelation *string `json:"subjectRelation,omitempty"`
+	SubjectRelation *string `json:"subject_relation,omitempty"`
 }
 
 // Validate 필요한 필드가 모두 있는지 확인
@@ -107,15 +107,15 @@ func (r *PermissionWriteRequest) Validate() error {
 // 기존 권한 관계를 제거합니다.
 type PermissionDeleteRequest struct {
 	// ObjectNamespace 객체의 네임스페이스
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object_namespace"`
 	// ObjectID 객체의 고유 아이디
-	ObjectID string `json:"objectId"`
+	ObjectID string `json:"object_id"`
 	// Relation 삭제할 권한 관계
 	Relation string `json:"relation"`
 	// SubjectType 주체의 타입
-	SubjectType string `json:"subjectType"`
+	SubjectType string `json:"subject_type"`
 	// SubjectID 주체의 고유 아이디
-	SubjectID string `json:"subjectId"`
+	SubjectID string `json:"subject_id"`
 }
 
 func (r *PermissionDeleteRequest) Validate() error {
@@ -141,9 +141,9 @@ func (r *PermissionDeleteRequest) Validate() error {
 // 특정 객체에 대한 모든 권한을 가져옵니다.
 type PermissionReadRequest struct {
 	// ObjectNamespace 객체의 네임스페이스
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object_namespace"`
 	// ObjectID 객체의 고유 아이디
-	ObjectID string `json:"objectId"`
+	ObjectID string `json:"object_id"`
 }
 
 // Validate 필요한 필드가 모두 있는지 확인
@@ -159,9 +159,9 @@ func (r *PermissionReadRequest) Validate() error {
 
 type PermissionExpendRequest struct {
 	// ObjectNamespace 객체의 네임스페이스
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object_namespace"`
 	// ObjectID 객체의 고유 아이디
-	ObjectID string `json:"objectId"`
+	ObjectID string `json:"object_id"`
 	// Relation 삭제할 권한 관계
 	Relation string `json:"relation"`
 }
@@ -181,13 +181,13 @@ func (r *PermissionExpendRequest) Validate() error {
 
 type ListObjectsRequest struct {
 	// ObjectNamespace 객체의 네임스페이스
-	ObjectNamespace string `json:"objectNamespace"`
+	ObjectNamespace string `json:"object-namespace"`
 	// Relation 삭제할 권한 관계
 	Relation string `json:"relation"`
 	// SubjectType 주체의 타입
-	SubjectType string `json:"subjectType"`
+	SubjectType string `json:"subject_type"`
 	// SubjectID 주체의 고유 아이디
-	SubjectID string `json:"subjectId"`
+	SubjectID string `json:"subject_id"`
 }
 
 func (r *ListObjectsRequest) Validate() error {
