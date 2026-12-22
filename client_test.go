@@ -114,7 +114,7 @@ func TestBearerTokenAuth_AuthenticateFastHTTP(t *testing.T) {
 			req := fasthttp.AcquireRequest()
 			defer fasthttp.ReleaseRequest(req)
 
-			err := auth.AuthenticateFastHTTP(req)
+			err := auth.AuthenticateFastHTTP(context.Background(), req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("expected error: %v, got: %v", tt.wantErr, err)
 			}
@@ -154,7 +154,7 @@ func TestOAuthTokenAuth_AuthenticateFastHTTP(t *testing.T) {
 			req := fasthttp.AcquireRequest()
 			defer fasthttp.ReleaseRequest(req)
 
-			err := auth.AuthenticateFastHTTP(req)
+			err := auth.AuthenticateFastHTTP(context.Background(), req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("expected error: %v, got: %v", tt.wantErr, err)
 			}
@@ -216,12 +216,11 @@ func TestDynamicTokenAuth_AuthenticateFastHTTP(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			auth := &DynamicTokenAuth{
 				Provider: tt.provider,
-				ctx:      tt.ctx,
 			}
 			req := fasthttp.AcquireRequest()
 			defer fasthttp.ReleaseRequest(req)
 
-			err := auth.AuthenticateFastHTTP(req)
+			err := auth.AuthenticateFastHTTP(tt.ctx, req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("expected error: %v, got: %v", tt.wantErr, err)
 			}
@@ -284,11 +283,11 @@ func TestContextTokenAuth_AuthenticateFastHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			auth := &ContextTokenAuth{ctx: tt.ctx}
+			auth := &ContextTokenAuth{}
 			req := fasthttp.AcquireRequest()
 			defer fasthttp.ReleaseRequest(req)
 
-			err := auth.AuthenticateFastHTTP(req)
+			err := auth.AuthenticateFastHTTP(tt.ctx, req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("expected error: %v, got: %v", tt.wantErr, err)
 			}
