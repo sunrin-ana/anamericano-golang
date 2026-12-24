@@ -205,3 +205,32 @@ func (r *ListObjectsRequest) Validate() error {
 	}
 	return nil
 }
+
+// OwnerRequest 리소스의 최초 Owner 등록 요청을 나타냅니다.
+type OwnerRequest struct {
+	// ObjectNamespace 리소스의 네임스페이스
+	ObjectNamespace string `json:"object_namespace"`
+	// ObjectID 리소스의 고유 아이디
+	ObjectID string `json:"object_id"`
+	// SubjectType 최초 Owner 주체의 타입
+	SubjectType string `json:"subject_type"`
+	// SubjectID 최초 Owner 주체의 고유 아이디
+	SubjectID string `json:"subject_id"`
+}
+
+// Validate 필요한 필드가 모두 있는지 확인합니다.
+func (r *OwnerRequest) Validate() error {
+	if r.ObjectNamespace == "" {
+		return ObjectNameSpaceRequired
+	}
+	if r.ObjectID == "" {
+		return ObjectIdRequired
+	}
+	if r.SubjectType == "" {
+		return OwnerTypeRequired
+	}
+	if r.SubjectID == "" {
+		return OwnerIdRequired
+	}
+	return nil
+}

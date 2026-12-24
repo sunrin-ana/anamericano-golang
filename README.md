@@ -264,6 +264,32 @@ for _, docID := range docs {
 }
 ```
 
+#### 서비스 인증 (OAuth2 Client Credentials) 및 Owner Bootstrap
+
+도메인 서비스는 OAuth2 Client Credentials로 서비스 Access Token을 발급받아 최초 Owner를 등록할 수 있습니다. Access Token은 라이브러리가 내부적으로 캐싱하고 만료 시 자동 재발급합니다.
+
+```go
+auth := &anamericano.OAuth2ClientCredentialsAuth{
+    ClientID:     clientID,
+    ClientSecret: clientSecret,
+    TokenURL:     tokenURL,
+    Scopes:       []string{"permission:bootstrap:assignment"},
+}
+
+client := anamericano.NewClient(auth, &anamericano.ClientOptions{
+    BaseURL: "https://accounts.ana.st",
+})
+
+err := client.BootstrapOwner(ctx, anamericano.BootstrapRequest{
+    ObjectNamespace: "assignment",
+    ObjectID:        "assignment-123",
+    OwnerType:       "user",
+    OwnerID:         "user-123",
+})
+```
+
+충돌(이미 다른 Owner가 존재) 오류는 `APIError.IsConflict()`로 확인할 수 있습니다.
+
 ## 예외처리
 
 다음과 같이 할 수 있음:

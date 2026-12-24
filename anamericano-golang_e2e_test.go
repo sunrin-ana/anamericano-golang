@@ -1,12 +1,16 @@
 //go:build e2e
 
-package anamericano
+package anamericano_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,23 +18,38 @@ import (
 	"github.com/sunrin-ana/anamericano-golang"
 )
 
+const userInfoURL = "https://accounts.ana.st/userinfo"
+
 func TestPermissionLifecycle(t *testing.T) {
 	if err := godotenv.Load(".env"); err != nil {
 		log.Fatal("Error loading .env file")
 	}
-	code := os.Getenv("ANAMERICANO_E2E_MASTERCODE")
-	namespace := "ana"
-	relation := "isdt"
-	subjectID := "hanul"
+	token := os.Getenv("ANAMERICANO_E2E_TOKEN")
+	clientID := os.Getenv("ANAMERICANO_E2E_CLIENT_ID")
+	clientSecret := os.Getenv("ANAMERICANO_E2E_CLIENT_SECRET")
+	scopes := strings.Fields(os.Getenv("ANAMERICANO_E2E_SCOPES"))
+	namespace := "assignment"
+	relation := "owner"
 
-	if code == "" || namespace == "" ||
-		relation == "" || subjectID == "" {
+	if token == "" || clientID == "" || clientSecret == "" ||
+		len(scopes) == 0 ||
+		namespace == "" || relation == "" {
 		t.Fatal("E2E environment variables are required")
 	}
 
+	serviceClient := anamericano.NewClient(
+		&anamericano.OAuth2ClientCredentialsAuth{
+			ClientID:     clientID,
+			ClientSecret: clientSecret,
+			TokenURL:     anamericano.OAuth2TokenURL,
+			Scopes:       scopes,
+		},
+		nil,
+	)
+
 	client := anamericano.NewClient(
-		&anamericano.MasterCodeTokenAuth{
-			Code: code,
+		&anamericano.OAuthTokenAuth{
+			AccessToken: token,
 		},
 		nil,
 	)
@@ -41,33 +60,36 @@ func TestPermissionLifecycle(t *testing.T) {
 	)
 	defer cancel()
 
+	// 사용자 정보 서버에서 토큰 소유자의 subject ID 조회
+	subjectID, err := fetchUserInfoSubject(ctx, token, userInfoURL)
+	if err != nil {
+		t.Fatalf("failed to fetch user info: %v", err)
+	}
+
 	objectID := fmt.Sprintf(
 		"e2e-%d",
 		time.Now().UnixNano(),
 	)
 
-	writeReq := &anamericano.PermissionWriteRequest{
+	// 1. 최초 Owner 등록 (서비스 Access Token 사용)
+	bootstrapReq := &anamericano.OwnerRequest{
 		ObjectNamespace: namespace,
 		ObjectID:        objectID,
-		Relation:        relation,
 		SubjectType:     "user",
 		SubjectID:       subjectID,
 	}
 
-	// 1. 권한 생성
-	_, err := client.WritePermission(ctx, writeReq)
-	if err != nil {
-		t.Fatalf("WritePermission failed: %v", err)
+	if err := serviceClient.BootstrapOwner(ctx, bootstrapReq); err != nil {
+		t.Fatalf("BootstrapOwner failed: %v", err)
 	}
 
 	// 테스트 실패 시에도 권한 정리
 	defer func() {
-		err := client.DeletePermission(
+		err := serviceClient.DeleteOwner(
 			ctx,
-			&anamericano.PermissionDeleteRequest{
+			&anamericano.OwnerRequest{
 				ObjectNamespace: namespace,
 				ObjectID:        objectID,
-				Relation:        relation,
 				SubjectType:     "user",
 				SubjectID:       subjectID,
 			},
@@ -93,7 +115,7 @@ func TestPermissionLifecycle(t *testing.T) {
 	}
 
 	if !resp.Allowed {
-		t.Fatal("expected permission to be allowed")
+		t.Fatalf("expected permission to be allowed: %s", resp.Message)
 	}
 
 	// 3. 권한 조회
@@ -138,4 +160,38 @@ func TestPermissionLifecycle(t *testing.T) {
 	if !found {
 		t.Fatalf("expected %s in expanded subjects", expectedSubject)
 	}
+}
+
+func fetchUserInfoSubject(ctx context.Context, token, userInfoURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("userinfo request failed with status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var info struct {
+		Sub string `json:"sub"`
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		return "", fmt.Errorf("failed to unmarshal userinfo response: %w", err)
+	}
+	if info.Sub == "" {
+		return "", fmt.Errorf("userinfo response has no subject")
+	}
+	return info.Sub, nil
 }

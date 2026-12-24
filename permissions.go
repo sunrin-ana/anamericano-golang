@@ -198,3 +198,41 @@ func (c *Client) ListObjects(ctx context.Context, req *ListObjectsRequest) ([]st
 	var objects []string
 	return objects, c.doRequest(ctx, "GET", path, nil, &objects)
 }
+
+// BootstrapOwner 새로운 리소스의 최초 Owner 권한을 등록합니다.
+// 서비스 인증(Access Token)이 필요하며, 기존 Owner가 없을 때만 성공합니다.
+//
+// 예시:
+//
+//	err := client.BootstrapOwner(ctx, anamericano.BootstrapRequest{
+//	    ObjectNamespace: "assignment",
+//	    ObjectID:        "assignment-123",
+//	    OwnerType:       "user",
+//	    OwnerID:         "user-123",
+//	})
+func (c *Client) BootstrapOwner(ctx context.Context, req *OwnerRequest) error {
+	if err := req.Validate(); err != nil {
+		return fmt.Errorf("invalid request: %w", err)
+	}
+
+	return c.doRequest(ctx, "POST", "/api/anamericano/owner", req, nil)
+}
+
+// DeleteOwner 새로운 리소스의 최초 Owner 권한을 등록합니다.
+// 서비스 인증(Access Token)이 필요하며, 성공 혹은 데이터가 없을 때 204
+//
+// 예시:
+//
+//	err := client.BootstrapOwner(ctx, anamericano.BootstrapRequest{
+//	    ObjectNamespace: "assignment",
+//	    ObjectID:        "assignment-123",
+//	    OwnerType:       "user",
+//	    OwnerID:         "user-123",
+//	})
+func (c *Client) DeleteOwner(ctx context.Context, req *OwnerRequest) error {
+	if err := req.Validate(); err != nil {
+		return fmt.Errorf("invalid request: %w", err)
+	}
+
+	return c.doRequest(ctx, "DELETE", "/api/anamericano/owner", req, nil)
+}

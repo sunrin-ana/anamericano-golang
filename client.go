@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/valyala/fasthttp"
@@ -26,6 +27,8 @@ type Client struct {
 
 // ClientOptions 클라이언트 설정 옵션을 포함합니다
 type ClientOptions struct {
+	// BaseURL AnAccount API 서버 주소 (기본값: https://accounts.ana.st)
+	BaseURL string
 	// Timeout HTTP 요청 타임아웃 (기본값: 30초)
 	Timeout time.Duration
 	// MaxRetries 실패한 요청에 대한 최대 재시도 횟수 (기본값: 3)
@@ -181,6 +184,11 @@ func (e *APIError) IsBadRequest() bool {
 	return e.Status == fasthttp.StatusBadRequest
 }
 
+// IsConflict 이미 다른 Owner가 등록된 리소스 충돌 오류인지 확인합니다
+func (e *APIError) IsConflict() bool {
+	return e.Status == fasthttp.StatusConflict
+}
+
 // NewClient 새로운 권한 API 클라이언트를 생성합니다
 //
 // 컨텍스트 기반 인증 (가장 효율적 - 클라이언트 1개 재사용):
@@ -201,6 +209,7 @@ func (e *APIError) IsBadRequest() bool {
 func NewClient(auth Authenticator, opts *ClientOptions) *Client {
 	if opts == nil {
 		opts = &ClientOptions{
+			BaseURL:             baseURL,
 			Timeout:             defaultTimeout,
 			MaxRetries:          defaultMaxRetries,
 			RetryDelay:          defaultRetryDelay,
@@ -209,6 +218,9 @@ func NewClient(auth Authenticator, opts *ClientOptions) *Client {
 		}
 	}
 
+	if opts.BaseURL == "" {
+		opts.BaseURL = baseURL
+	}
 	if opts.Timeout == 0 {
 		opts.Timeout = defaultTimeout
 	}
@@ -242,8 +254,13 @@ func NewClient(auth Authenticator, opts *ClientOptions) *Client {
 
 // doRequest 재시도 로직을 사용하여 HTTP 요청을 실행합니다
 func (c *Client) doRequest(ctx context.Context, method, path string, body any, result any) error {
-	url := baseURL + path
+	base := c.options.BaseURL
+	if base == "" {
+		base = baseURL
+	}
+	url := strings.TrimRight(base, "/") + path
 	var lastErr error
+	authRetried := false
 
 	// 요청 본문을 한 번만 마샬링하여 재시도 시 재사용 (메모리 할당 최적화)
 	var jsonData []byte
@@ -349,13 +366,25 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body any, r
 		// APIError인 경우 재시도 여부 판단
 		var apiErr *APIError
 		if errors.As(err, &apiErr) {
+			// 401 Unauthorized 발생 시 서비스 토큰을 무효화하고 한 번 재발급하여 재시도
+			if apiErr.Status == fasthttp.StatusUnauthorized && !authRetried {
+				if invalidator, ok := c.auth.(interface{ InvalidateToken() }); ok {
+					invalidator.InvalidateToken()
+					authRetried = true
+					lastErr = apiErr
+					continue
+				}
+			}
 			// 4xx (429 제외)는 즉시 반환
 			if apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != 429 {
 				return apiErr
 			}
 			// 5xx와 429는 재시도
 			lastErr = apiErr
+			continue
 		}
+
+		lastErr = err
 	}
 
 	return fmt.Errorf("max retries exceeded: %w", lastErr)

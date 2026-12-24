@@ -8,4 +8,6 @@ var (
 	RelationRequired        = errors.New("relation is required")
 	SubjectIdRequired       = errors.New("subjectId is required")
 	SubjectTypeRequired     = errors.New("subjectType is required")
+	OwnerIdRequired         = errors.New("ownerId is required")
+	OwnerTypeRequired       = errors.New("ownerType is required")
 )
